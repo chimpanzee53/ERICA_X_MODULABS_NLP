@@ -1,0 +1,29 @@
+# Python caches & virtual environments
+__pycache__/
+*.py[cod]
+*$py.class
+.venv/
+.venv-pii-pilot/
+venv/
+.pytest_cache/
+
+# Local experiment outputs, logs, and bundles
+phase1/results/
+phase1/mock*/
+phase1/tmp*/
+pilot/results/
+v2/results/
+*.zip
+*.tar.gz
+*.log
+
+# Raw/private data & secrets
+data/
+.env
+.env.*
+
+# OS / Editor artifacts
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/

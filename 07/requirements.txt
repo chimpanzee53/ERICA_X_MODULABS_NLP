@@ -1,0 +1,6 @@
+pydantic>=2.7
+httpx>=0.27
+# Optional for --backend hf (local 4070 Ti Super / A5000 / Colab A100):
+# transformers>=4.45
+# accelerate>=0.34
+# bitsandbytes>=0.44

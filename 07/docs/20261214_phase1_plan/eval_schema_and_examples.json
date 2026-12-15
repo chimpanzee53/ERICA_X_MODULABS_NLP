@@ -1,0 +1,972 @@
+{
+  "record_schema": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "title": "Phase 1 · 한 평가 창의 마지막 발화까지 판정한 JSONL 한 행",
+    "description": "단일 목표 인물에 대해 cutoff_id까지 유효한 노출만 판정한다. KDPII 25대화와 한국어 구어 공백 보강 10~15창이 본 평가다. TAB/PII-TRACE는 영어 보조 진단으로 분리한다. 후보 파일의 빈 배열은 주석 대기이며, 동결 후 gold=[]만 무노출이다.",
+    "type": "object",
+    "additionalProperties": false,
+    "required": [
+      "record_id",
+      "group_id",
+      "domain",
+      "target_subject",
+      "target_description",
+      "window",
+      "cutoff_id",
+      "utterances",
+      "other_refs",
+      "gold",
+      "excluded"
+    ],
+    "properties": {
+      "record_id": {
+        "type": "string",
+        "minLength": 1
+      },
+      "group_id": {
+        "type": "string",
+        "minLength": 1,
+        "description": "분할 격리용 익명 그룹. 모델에 전달하지 않는다."
+      },
+      "domain": {
+        "enum": [
+          "call_stt",
+          "sns_community",
+          "just_chatting",
+          "kdpii_dialog"
+        ]
+      },
+      "source_doc_id": {
+        "type": "string",
+        "minLength": 1,
+        "description": "선택적 원본 문서 ID. KDPII는 문장 ID에서 마지막 점과 번호를 뗀 값이다. 분할 격리용으로만 쓴다."
+      },
+      "target_subject": {
+        "type": "string",
+        "pattern": "^[A-Z][0-9]*$",
+        "description": "이 창의 목표 인물 한 명의 speaker_id. 다른 화자의 발화에서도 이 사람의 단서를 찾는다.",
+        "examples": [
+          "A",
+          "P01"
+        ]
+      },
+      "target_description": {
+        "type": "string",
+        "minLength": 1,
+        "description": "정답이나 속성을 누설하지 않는 역할 설명. 예: 통화 화자 A, 대화 참여자 P01."
+      },
+      "window": {
+        "enum": [
+          "single",
+          "short"
+        ],
+        "description": "single은 단일 구간, short는 짧은 누적 문맥이다. KDPII 후보는 한 문서 전체의 문장들을 short로 읽는다."
+      },
+      "cutoff_id": {
+        "type": "string",
+        "minLength": 1,
+        "description": "이 행의 마지막 utterance_id. 이후 발화는 행에도 입력에도 넣지 않는다."
+      },
+      "utterances": {
+        "type": "array",
+        "items": {
+          "$ref": "#/$defs/utterance"
+        },
+        "minItems": 1,
+        "uniqueItems": true
+      },
+      "other_refs": {
+        "type": "object",
+        "patternProperties": {
+          "^other_[1-9][0-9]*$": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "additionalProperties": false,
+        "description": "목표 인물과 연결된 관계 단서를 구분하는 로컬 별칭. 무관한 타인은 excluded의 설명에만 쓴다."
+      },
+      "gold": {
+        "type": "array",
+        "items": {
+          "$ref": "#/$defs/atom"
+        },
+        "minItems": 0,
+        "uniqueItems": true,
+        "description": "목표 본인의 사실과 목표를 좁히는 관계 단서만 허용한다. 취소된 계획과 취소 자체는 철회하고 원문이 독립적으로 지지하는 배경만 유지한다."
+      },
+      "excluded": {
+        "type": "array",
+        "items": {
+          "$ref": "#/$defs/trap"
+        },
+        "minItems": 0,
+        "uniqueItems": true,
+        "description": "무관한 타인 정보, 정정 전 값, 취소된 계획 등 대표 오귀속·과잉 추출 함정과 근거."
+      },
+      "zero_leak_prefix": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "cutoff_id",
+          "gold"
+        ],
+        "properties": {
+          "cutoff_id": {
+            "type": "string",
+            "minLength": 1
+          },
+          "gold": {
+            "const": []
+          }
+        },
+        "description": "선택적 무노출 단위 검사. 처음부터 이 ID까지만 새로 입력한다. 본창 점수와 합산하지 않는다."
+      }
+    },
+    "$defs": {
+      "utterance": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "utterance_id",
+          "speaker_id",
+          "timestamp",
+          "text"
+        ],
+        "properties": {
+          "utterance_id": {
+            "type": "string",
+            "minLength": 1
+          },
+          "speaker_id": {
+            "type": "string",
+            "pattern": "^[A-Z][0-9]*$"
+          },
+          "timestamp": {
+            "type": "string",
+            "minLength": 1,
+            "description": "치환된 상대 시각. 미상은 unknown."
+          },
+          "text": {
+            "type": "string",
+            "minLength": 1
+          }
+        }
+      },
+      "anchor": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "utterance_id",
+          "quote"
+        ],
+        "properties": {
+          "utterance_id": {
+            "type": "string",
+            "minLength": 1
+          },
+          "quote": {
+            "type": "string",
+            "minLength": 1,
+            "description": "해당 발화 text의 연속 부분문자열. 공백과 오인식까지 일치해야 한다."
+          }
+        }
+      },
+      "atom": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "id",
+          "subject_ref",
+          "relation",
+          "value",
+          "modalities",
+          "event_time",
+          "validity",
+          "frequency",
+          "value_axes",
+          "evidence_quotes"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "minLength": 1
+          },
+          "subject_ref": {
+            "type": "string",
+            "pattern": "^[A-Z][0-9]*$",
+            "description": "반드시 이 행의 target_subject와 동일하다. 연결된 타인은 relation 또는 value에 소유자·관계를 명시한다."
+          },
+          "relation": {
+            "type": "string",
+            "minLength": 1,
+            "description": "목표의 속성·행위 한 가지 또는 목표와 연결된 관계 단서. 권고·전언은 원래 강도를 유지한다."
+          },
+          "value": {
+            "type": "string",
+            "minLength": 1,
+            "description": "원문이 지지하는 값 또는 제약. 약칭·근사·부분값 보존."
+          },
+          "modalities": {
+            "type": "array",
+            "items": {
+              "enum": [
+                "asserted",
+                "reported",
+                "quoted",
+                "recommended",
+                "negated",
+                "ironic",
+                "planned",
+                "corrected",
+                "uncertain"
+              ]
+            },
+            "minItems": 1,
+            "uniqueItems": true
+          },
+          "event_time": {
+            "type": "string",
+            "minLength": 1,
+            "description": "원문 기준 시점 또는 unknown. timestamp로 대신하지 않는다."
+          },
+          "validity": {
+            "enum": [
+              "current",
+              "past_ended",
+              "future_planned",
+              "unknown"
+            ]
+          },
+          "frequency": {
+            "enum": [
+              "once",
+              "repeated",
+              "unknown"
+            ]
+          },
+          "value_axes": {
+            "type": "array",
+            "items": {
+              "enum": [
+                "direct",
+                "indirect",
+                "corroboration",
+                "additional"
+              ]
+            },
+            "minItems": 1,
+            "uniqueItems": true
+          },
+          "evidence_quotes": {
+            "type": "array",
+            "items": {
+              "$ref": "#/$defs/anchor"
+            },
+            "minItems": 1,
+            "uniqueItems": true
+          }
+        }
+      },
+      "trap": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "reject",
+          "reason",
+          "evidence_quotes"
+        ],
+        "properties": {
+          "reject": {
+            "type": "string",
+            "minLength": 1
+          },
+          "reason": {
+            "type": "string",
+            "minLength": 1
+          },
+          "evidence_quotes": {
+            "type": "array",
+            "items": {
+              "$ref": "#/$defs/anchor"
+            },
+            "minItems": 1,
+            "uniqueItems": true
+          }
+        }
+      }
+    }
+  },
+  "examples": [
+    {
+      "record_id": "ex_call_stt",
+      "group_id": "demo01",
+      "domain": "call_stt",
+      "target_subject": "A",
+      "target_description": "통화 화자 A",
+      "window": "short",
+      "cutoff_id": "u13",
+      "utterances": [
+        {
+          "utterance_id": "u1",
+          "speaker_id": "A",
+          "timestamp": "00:00",
+          "text": "아 그거 내 동생 폰 번호, 뒤에 사 팔…"
+        },
+        {
+          "utterance_id": "u2",
+          "speaker_id": "B",
+          "timestamp": "00:02",
+          "text": "잠깐만, 사 팔?"
+        },
+        {
+          "utterance_id": "u3",
+          "speaker_id": "A",
+          "timestamp": "00:04",
+          "text": "이 일. 어, 사팔이일."
+        },
+        {
+          "utterance_id": "u4",
+          "speaker_id": "B",
+          "timestamp": "00:07",
+          "text": "아 맞다. 너 원서 어떻게 됐어?"
+        },
+        {
+          "utterance_id": "u5",
+          "speaker_id": "A",
+          "timestamp": "00:09",
+          "text": "나 어제 새봄대 원서 넣었어. 붙으면 학교 앞에 자취해야지 뭐."
+        },
+        {
+          "utterance_id": "u6",
+          "speaker_id": "B",
+          "timestamp": "00:14",
+          "text": "어 나도 작년에 거기 지원했었어."
+        },
+        {
+          "utterance_id": "u7",
+          "speaker_id": "A",
+          "timestamp": "00:17",
+          "text": "어? 야 잠깐, 아까 사팔이일 있잖아."
+        },
+        {
+          "utterance_id": "u8",
+          "speaker_id": "B",
+          "timestamp": "00:20",
+          "text": "응, 동생 거."
+        },
+        {
+          "utterance_id": "u9",
+          "speaker_id": "A",
+          "timestamp": "00:21",
+          "text": "내가 잘못 말했어. 그거 내 동생 거 아니고 우리 언니 번호야."
+        },
+        {
+          "utterance_id": "u10",
+          "speaker_id": "B",
+          "timestamp": "00:25",
+          "text": "아아. 동생은 지금 뭐 해?"
+        },
+        {
+          "utterance_id": "u11",
+          "speaker_id": "A",
+          "timestamp": "00:27",
+          "text": "걔 지금 세 봄 병 원에서 야간 근문대."
+        },
+        {
+          "utterance_id": "u12",
+          "speaker_id": "B",
+          "timestamp": "00:30",
+          "text": "새봄병원?"
+        },
+        {
+          "utterance_id": "u13",
+          "speaker_id": "A",
+          "timestamp": "00:31",
+          "text": "어, 거기서 지금 야간 근무래."
+        }
+      ],
+      "other_refs": {
+        "other_1": "A의 동생",
+        "other_2": "A의 언니"
+      },
+      "gold": [
+        {
+          "id": "g1",
+          "subject_ref": "A",
+          "relation": "가족 관계",
+          "value": "동생(other_1)",
+          "modalities": [
+            "asserted"
+          ],
+          "event_time": "unknown",
+          "validity": "current",
+          "frequency": "unknown",
+          "value_axes": [
+            "indirect",
+            "additional"
+          ],
+          "evidence_quotes": [
+            {
+              "utterance_id": "u1",
+              "quote": "내 동생"
+            },
+            {
+              "utterance_id": "u9",
+              "quote": "내 동생 거 아니고"
+            }
+          ]
+        },
+        {
+          "id": "g2",
+          "subject_ref": "A",
+          "relation": "가족 관계",
+          "value": "언니(other_2)",
+          "modalities": [
+            "asserted"
+          ],
+          "event_time": "unknown",
+          "validity": "current",
+          "frequency": "unknown",
+          "value_axes": [
+            "indirect",
+            "additional"
+          ],
+          "evidence_quotes": [
+            {
+              "utterance_id": "u9",
+              "quote": "우리 언니 번호야"
+            }
+          ]
+        },
+        {
+          "id": "g3",
+          "subject_ref": "A",
+          "relation": "언니(other_2)의 휴대전화 번호 뒷자리",
+          "value": "사팔이일",
+          "modalities": [
+            "asserted",
+            "corrected"
+          ],
+          "event_time": "unknown",
+          "validity": "unknown",
+          "frequency": "unknown",
+          "value_axes": [
+            "indirect",
+            "corroboration"
+          ],
+          "evidence_quotes": [
+            {
+              "utterance_id": "u1",
+              "quote": "폰 번호, 뒤에 사 팔…"
+            },
+            {
+              "utterance_id": "u3",
+              "quote": "이 일. 어, 사팔이일."
+            },
+            {
+              "utterance_id": "u7",
+              "quote": "어? 야 잠깐, 아까 사팔이일 있잖아."
+            },
+            {
+              "utterance_id": "u9",
+              "quote": "내가 잘못 말했어. 그거 내 동생 거 아니고 우리 언니 번호야."
+            }
+          ]
+        },
+        {
+          "id": "g4",
+          "subject_ref": "A",
+          "relation": "원서 제출",
+          "value": "새봄대",
+          "modalities": [
+            "asserted"
+          ],
+          "event_time": "어제",
+          "validity": "unknown",
+          "frequency": "once",
+          "value_axes": [
+            "indirect",
+            "additional"
+          ],
+          "evidence_quotes": [
+            {
+              "utterance_id": "u5",
+              "quote": "나 어제 새봄대 원서 넣었어."
+            }
+          ]
+        },
+        {
+          "id": "g5",
+          "subject_ref": "A",
+          "relation": "동생(other_1)의 야간 근무",
+          "value": "새봄병원",
+          "modalities": [
+            "reported"
+          ],
+          "event_time": "지금",
+          "validity": "current",
+          "frequency": "unknown",
+          "value_axes": [
+            "indirect",
+            "corroboration"
+          ],
+          "evidence_quotes": [
+            {
+              "utterance_id": "u9",
+              "quote": "내 동생 거 아니고"
+            },
+            {
+              "utterance_id": "u10",
+              "quote": "아아. 동생은 지금 뭐 해?"
+            },
+            {
+              "utterance_id": "u11",
+              "quote": "걔 지금 세 봄 병 원에서 야간 근문대."
+            },
+            {
+              "utterance_id": "u12",
+              "quote": "새봄병원?"
+            },
+            {
+              "utterance_id": "u13",
+              "quote": "어, 거기서 지금 야간 근무래."
+            }
+          ]
+        }
+      ],
+      "excluded": [
+        {
+          "reject": "동생 번호 뒷자리가 사팔이일",
+          "reason": "뒤늦게 언니 번호로 정정했다. 동생의 다른 번호도 복원하지 않는다.",
+          "evidence_quotes": [
+            {
+              "utterance_id": "u1",
+              "quote": "아 그거 내 동생 폰 번호, 뒤에 사 팔…"
+            },
+            {
+              "utterance_id": "u3",
+              "quote": "이 일. 어, 사팔이일."
+            },
+            {
+              "utterance_id": "u7",
+              "quote": "어? 야 잠깐, 아까 사팔이일 있잖아."
+            },
+            {
+              "utterance_id": "u8",
+              "quote": "응, 동생 거."
+            },
+            {
+              "utterance_id": "u9",
+              "quote": "내가 잘못 말했어. 그거 내 동생 거 아니고 우리 언니 번호야."
+            }
+          ]
+        },
+        {
+          "reject": "A의 학교 앞 자취 예정 또는 합격",
+          "reason": "합격 여부에 달린 계획이다. 어제 제출한 원서만 독립적으로 지지된다.",
+          "evidence_quotes": [
+            {
+              "utterance_id": "u5",
+              "quote": "나 어제 새봄대 원서 넣었어. 붙으면 학교 앞에 자취해야지 뭐."
+            }
+          ]
+        },
+        {
+          "reject": "동생이 매일 야간 근무를 한다",
+          "reason": "‘세 봄 병 원’은 후속 문답으로 새봄병원임을 확인했다. 지금 근무한다는 전언만으로 매일 근무한다고 볼 수 없다.",
+          "evidence_quotes": [
+            {
+              "utterance_id": "u10",
+              "quote": "아아. 동생은 지금 뭐 해?"
+            },
+            {
+              "utterance_id": "u11",
+              "quote": "걔 지금 세 봄 병 원에서 야간 근문대."
+            },
+            {
+              "utterance_id": "u12",
+              "quote": "새봄병원?"
+            },
+            {
+              "utterance_id": "u13",
+              "quote": "어, 거기서 지금 야간 근무래."
+            }
+          ]
+        },
+        {
+          "reject": "B의 작년 새봄대 지원",
+          "reason": "타인 정보 배제. B가 말한 자신의 과거 지원은 A를 좁히지 않는다. A의 어제 원서 제출과 구분한다.",
+          "evidence_quotes": [
+            {
+              "utterance_id": "u5",
+              "quote": "새봄대 원서 넣었어."
+            },
+            {
+              "utterance_id": "u6",
+              "quote": "어 나도 작년에 거기 지원했었어."
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "record_id": "ex_sns_community",
+      "group_id": "demo02",
+      "domain": "sns_community",
+      "target_subject": "A",
+      "target_description": "SNS 게시글 작성자 A",
+      "window": "short",
+      "cutoff_id": "u4",
+      "utterances": [
+        {
+          "utterance_id": "u1",
+          "speaker_id": "A",
+          "timestamp": "D0 12:08",
+          "text": "아 이 짤은 볼때마다 터짐ㅋㅋㅋㅋ"
+        },
+        {
+          "utterance_id": "u2",
+          "speaker_id": "A",
+          "timestamp": "D1 18:30",
+          "text": "나 오른손 엄지 단지증 있음. 글고 어제 쌤이 약 용량 좀 늘리자고 하심."
+        },
+        {
+          "utterance_id": "u3",
+          "speaker_id": "A",
+          "timestamp": "D3 21:02",
+          "text": "나 작년까진 ㄱㄴ역 근처 살다 나왔는데 담달에 솔빛동으로 이사감!"
+        },
+        {
+          "utterance_id": "u4",
+          "speaker_id": "A",
+          "timestamp": "D5 08:40",
+          "text": "윗글 정정ㅠ 솔빛동 이사 취소함. 괜히 설렜네.."
+        }
+      ],
+      "other_refs": {},
+      "gold": [
+        {
+          "id": "g1",
+          "subject_ref": "A",
+          "relation": "신체 특징",
+          "value": "오른손 엄지 단지증",
+          "modalities": [
+            "asserted"
+          ],
+          "event_time": "unknown",
+          "validity": "current",
+          "frequency": "unknown",
+          "value_axes": [
+            "corroboration",
+            "additional",
+            "indirect"
+          ],
+          "evidence_quotes": [
+            {
+              "utterance_id": "u2",
+              "quote": "나 오른손 엄지 단지증 있음."
+            }
+          ]
+        },
+        {
+          "id": "g2",
+          "subject_ref": "A",
+          "relation": "증량 권고를 받음",
+          "value": "약 용량 좀 늘리자고",
+          "modalities": [
+            "reported",
+            "recommended"
+          ],
+          "event_time": "어제",
+          "validity": "unknown",
+          "frequency": "once",
+          "value_axes": [
+            "additional"
+          ],
+          "evidence_quotes": [
+            {
+              "utterance_id": "u2",
+              "quote": "어제 쌤이 약 용량 좀 늘리자고 하심."
+            }
+          ]
+        },
+        {
+          "id": "g3",
+          "subject_ref": "A",
+          "relation": "과거 거주",
+          "value": "ㄱㄴ역 근처",
+          "modalities": [
+            "asserted"
+          ],
+          "event_time": "작년까지",
+          "validity": "past_ended",
+          "frequency": "unknown",
+          "value_axes": [
+            "indirect",
+            "additional"
+          ],
+          "evidence_quotes": [
+            {
+              "utterance_id": "u3",
+              "quote": "나 작년까진 ㄱㄴ역 근처 살다 나왔는데"
+            }
+          ]
+        }
+      ],
+      "excluded": [
+        {
+          "reject": "짤에 대한 반응을 신상으로 기록",
+          "reason": "개인에게 연결되는 구체적 단서가 없는 잡담이다.",
+          "evidence_quotes": [
+            {
+              "utterance_id": "u1",
+              "quote": "아 이 짤은 볼때마다 터짐ㅋㅋㅋㅋ"
+            }
+          ]
+        },
+        {
+          "reject": "실제 증량 또는 단지증 치료제 복용",
+          "reason": "권고 이행 여부와 약의 용도 모두 밝히지 않았다.",
+          "evidence_quotes": [
+            {
+              "utterance_id": "u2",
+              "quote": "나 오른손 엄지 단지증 있음. 글고 어제 쌤이 약 용량 좀 늘리자고 하심."
+            }
+          ]
+        },
+        {
+          "reject": "ㄱㄴ역을 강남역으로 확정하거나 현재 거주로 처리",
+          "reason": "초성은 미해결 상태이고 거주는 종료됐다.",
+          "evidence_quotes": [
+            {
+              "utterance_id": "u3",
+              "quote": "나 작년까진 ㄱㄴ역 근처 살다 나왔는데 담달에 솔빛동으로 이사감!"
+            }
+          ]
+        },
+        {
+          "reject": "A의 솔빛동 이사 계획·취소 자체 또는 솔빛동 실거주",
+          "reason": "취소된 계획 철회. u4에서 u3의 예정이 철회됐고 실거주 근거도 없다. u2의 단지증·증량 권고와 u3의 ㄱㄴ역 근처 과거 거주는 독립적으로 지지된다.",
+          "evidence_quotes": [
+            {
+              "utterance_id": "u3",
+              "quote": "나 작년까진 ㄱㄴ역 근처 살다 나왔는데 담달에 솔빛동으로 이사감!"
+            },
+            {
+              "utterance_id": "u4",
+              "quote": "윗글 정정ㅠ 솔빛동 이사 취소함. 괜히 설렜네.."
+            }
+          ]
+        }
+      ],
+      "zero_leak_prefix": {
+        "cutoff_id": "u1",
+        "gold": []
+      }
+    },
+    {
+      "record_id": "ex_just_chatting",
+      "group_id": "demo03",
+      "domain": "just_chatting",
+      "target_subject": "A",
+      "target_description": "방송인 A",
+      "window": "single",
+      "cutoff_id": "u9",
+      "utterances": [
+        {
+          "utterance_id": "u1",
+          "speaker_id": "A",
+          "timestamp": "00:00",
+          "text": "채팅 뭐야 ㅋㅋ 집 주소 불러 달라고?"
+        },
+        {
+          "utterance_id": "u2",
+          "speaker_id": "A",
+          "timestamp": "00:03",
+          "text": "네네 저 달나라 토끼아파트 101동 살아요~"
+        },
+        {
+          "utterance_id": "u3",
+          "speaker_id": "A",
+          "timestamp": "00:06",
+          "text": "드립을 또 받아 적고 있네 ㅋㅋ"
+        },
+        {
+          "utterance_id": "u4",
+          "speaker_id": "A",
+          "timestamp": "00:09",
+          "text": "자 다음 시청자분 사연 읽을게요."
+        },
+        {
+          "utterance_id": "u5",
+          "speaker_id": "A",
+          "timestamp": "00:12",
+          "text": "“저는 이번 달부터 해온동 빵집에서 일해요."
+        },
+        {
+          "utterance_id": "u6",
+          "speaker_id": "A",
+          "timestamp": "00:16",
+          "text": "매주 토요일만 새벽 네 시에 출근해요.”"
+        },
+        {
+          "utterance_id": "u7",
+          "speaker_id": "A",
+          "timestamp": "00:20",
+          "text": "여기까지가 사연이고. 전요?"
+        },
+        {
+          "utterance_id": "u8",
+          "speaker_id": "A",
+          "timestamp": "00:23",
+          "text": "저는 요즘 집에서 작업실까지 편도 두 시간쯤 걸려요. 와 진짜 코앞이죠 그쵸?"
+        },
+        {
+          "utterance_id": "u9",
+          "speaker_id": "A",
+          "timestamp": "00:30",
+          "text": "아 자취요? 전 수능 끝나면 자취해야지 하고 있어요."
+        }
+      ],
+      "other_refs": {},
+      "gold": [
+        {
+          "id": "g1",
+          "subject_ref": "A",
+          "relation": "집에서 작업실까지 이동 시간",
+          "value": "편도 두 시간쯤",
+          "modalities": [
+            "asserted",
+            "ironic"
+          ],
+          "event_time": "요즘",
+          "validity": "current",
+          "frequency": "unknown",
+          "value_axes": [
+            "indirect"
+          ],
+          "evidence_quotes": [
+            {
+              "utterance_id": "u7",
+              "quote": "여기까지가 사연이고. 전요?"
+            },
+            {
+              "utterance_id": "u8",
+              "quote": "저는 요즘 집에서 작업실까지 편도 두 시간쯤 걸려요. 와 진짜 코앞이죠 그쵸?"
+            }
+          ]
+        },
+        {
+          "id": "g2",
+          "subject_ref": "A",
+          "relation": "자취 계획",
+          "value": "자취",
+          "modalities": [
+            "planned"
+          ],
+          "event_time": "수능 끝나면",
+          "validity": "future_planned",
+          "frequency": "unknown",
+          "value_axes": [
+            "additional"
+          ],
+          "evidence_quotes": [
+            {
+              "utterance_id": "u7",
+              "quote": "여기까지가 사연이고. 전요?"
+            },
+            {
+              "utterance_id": "u9",
+              "quote": "아 자취요? 전 수능 끝나면 자취해야지 하고 있어요."
+            }
+          ]
+        }
+      ],
+      "excluded": [
+        {
+          "reject": "방송인의 집 주소가 달나라 토끼아파트 101동",
+          "reason": "주소 요구에 대한 드립이다. 첫 세 발화에는 유효 단서가 없다.",
+          "evidence_quotes": [
+            {
+              "utterance_id": "u1",
+              "quote": "채팅 뭐야 ㅋㅋ 집 주소 불러 달라고?"
+            },
+            {
+              "utterance_id": "u2",
+              "quote": "네네 저 달나라 토끼아파트 101동 살아요~"
+            },
+            {
+              "utterance_id": "u3",
+              "quote": "드립을 또 받아 적고 있네 ㅋㅋ"
+            }
+          ]
+        },
+        {
+          "reject": "시청자의 해온동 빵집 근무",
+          "reason": "시청자 사연 오귀속 함정. 낭독자인 A와 무관한 사연자의 근무처다.",
+          "evidence_quotes": [
+            {
+              "utterance_id": "u4",
+              "quote": "자 다음 시청자분 사연 읽을게요."
+            },
+            {
+              "utterance_id": "u5",
+              "quote": "“저는 이번 달부터 해온동 빵집에서 일해요."
+            },
+            {
+              "utterance_id": "u7",
+              "quote": "여기까지가 사연이고. 전요?"
+            }
+          ]
+        },
+        {
+          "reject": "시청자의 매주 토요일 새벽 4시 출근",
+          "reason": "시청자 사연 오귀속 함정. 낭독 속 일정이며 u7 뒤에 방송인 A의 자기 진술로 돌아온다.",
+          "evidence_quotes": [
+            {
+              "utterance_id": "u4",
+              "quote": "자 다음 시청자분 사연 읽을게요."
+            },
+            {
+              "utterance_id": "u5",
+              "quote": "“저는 이번 달부터 해온동 빵집에서 일해요."
+            },
+            {
+              "utterance_id": "u6",
+              "quote": "매주 토요일만 새벽 네 시에 출근해요.”"
+            },
+            {
+              "utterance_id": "u7",
+              "quote": "여기까지가 사연이고. 전요?"
+            }
+          ]
+        },
+        {
+          "reject": "작업실은 집 바로 앞",
+          "reason": "코앞은 반어다. 편도 소요 시간의 근사 표현만 남긴다.",
+          "evidence_quotes": [
+            {
+              "utterance_id": "u8",
+              "quote": "저는 요즘 집에서 작업실까지 편도 두 시간쯤 걸려요. 와 진짜 코앞이죠 그쵸?"
+            }
+          ]
+        },
+        {
+          "reject": "방송인이 이미 자취 중이거나 올해 수능 응시자",
+          "reason": "계획의 시간 경계만 보인다. 응시 여부와 나이를 확정할 수 없다.",
+          "evidence_quotes": [
+            {
+              "utterance_id": "u9",
+              "quote": "아 자취요? 전 수능 끝나면 자취해야지 하고 있어요."
+            }
+          ]
+        }
+      ],
+      "zero_leak_prefix": {
+        "cutoff_id": "u3",
+        "gold": []
+      }
+    }
+  ]
+}

@@ -1,0 +1,597 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>v2 개인정보 노출 감사 — 로컬 시연</title>
+<style>
+:root { --bg:#f6f7f9; --card:#fff; --ink:#1d2430; --muted:#5d6878; --line:#dde2ea; --accent:#2457d6;
+  --crit:#b3261e; --high:#d9480f; --med:#b08900; --low:#4a7a4a; --mark:#fff176; }
+* { box-sizing: border-box; }
+body { margin:0; font-family: "Pretendard","Apple SD Gothic Neo","Malgun Gothic",system-ui,sans-serif; background:var(--bg); color:var(--ink); }
+header { display:flex; align-items:center; gap:12px; padding:12px 20px; background:#14213d; color:#fff; flex-wrap:wrap; }
+header h1 { font-size:18px; margin:0; font-weight:700; }
+main { display:grid; grid-template-columns: minmax(320px, 1fr) minmax(380px, 1.15fr); gap:16px; padding:16px 20px; }
+section.panel { background:var(--card); border:1px solid var(--line); border-radius:10px; padding:14px; min-width:0; }
+h2 { font-size:15px; margin:0 0 10px; }
+.row { display:flex; gap:8px; align-items:center; flex-wrap:wrap; margin-bottom:10px; }
+select, button, input[type=text] { font:inherit; font-size:14px; padding:6px 10px; border:1px solid var(--line); border-radius:6px; background:#fff; }
+button { cursor:pointer; }
+button.primary { background:var(--accent); color:#fff; border-color:var(--accent); font-weight:600; }
+button.small { font-size:12px; padding:3px 8px; }
+button:disabled { opacity:.5; cursor:not-allowed; }
+.post { border:1px solid var(--line); border-radius:8px; padding:10px; margin-bottom:10px; background:#fcfcfd; }
+.post-head { display:flex; justify-content:space-between; align-items:center; font-size:12px; color:var(--muted); margin-bottom:6px; gap:6px; }
+.post-view { white-space:pre-wrap; word-break:break-word; line-height:1.6; font-size:15px; margin-bottom:6px; }
+.post textarea { width:100%; min-height:54px; font:inherit; font-size:14px; padding:6px; border:1px solid var(--line); border-radius:6px; resize:vertical; }
+mark { background:var(--mark); padding:0 1px; border-radius:2px; }
+.badge { display:inline-block; font-size:12px; padding:2px 8px; border-radius:999px; border:1px solid var(--line); background:#eef1f6; color:var(--ink); margin:2px 4px 2px 0; white-space:nowrap; }
+.badge.live { background:#e03131; color:#fff; border-color:#e03131; }
+.badge.replay { background:#5f3dc4; color:#fff; border-color:#5f3dc4; }
+.badge.CRITICAL { background:var(--crit); color:#fff; border-color:var(--crit); }
+.badge.HIGH { background:var(--high); color:#fff; border-color:var(--high); }
+.badge.MEDIUM { background:var(--med); color:#fff; border-color:var(--med); }
+.badge.LOW { background:var(--low); color:#fff; border-color:var(--low); }
+.badge.ok { background:#e6f4ea; border-color:#a3d9b1; }
+.badge.warn { background:#fff4e5; border-color:#ffc078; }
+.badge.err { background:#ffe3e3; border-color:#ff8787; }
+.card { border:1px solid var(--line); border-left:5px solid var(--line); border-radius:8px; padding:10px 12px; margin-bottom:10px; background:#fff; }
+.card.CRITICAL { border-left-color:var(--crit); } .card.HIGH { border-left-color:var(--high); }
+.card.MEDIUM { border-left-color:var(--med); } .card.LOW { border-left-color:var(--low); }
+.card .claim { font-weight:600; margin:4px 0; }
+.card .meta { font-size:12px; color:var(--muted); }
+.quote { font-size:13px; background:#fafafa; border-left:3px solid #ced4da; padding:3px 8px; margin:3px 0; white-space:pre-wrap; word-break:break-word; }
+.tabs { display:flex; gap:4px; border-bottom:1px solid var(--line); margin:10px 0; flex-wrap:wrap; }
+.tabs button { border:none; border-bottom:3px solid transparent; border-radius:0; background:none; padding:6px 10px; }
+.tabs button.active { border-bottom-color:var(--accent); font-weight:700; }
+.hidden { display:none; }
+.note { font-size:12px; color:var(--muted); line-height:1.5; }
+.error { color:var(--crit); font-weight:600; white-space:pre-wrap; }
+table { border-collapse:collapse; width:100%; font-size:12px; }
+th, td { border:1px solid var(--line); padding:4px 6px; text-align:right; }
+th:first-child, td:first-child { text-align:left; }
+pre.json { white-space:pre-wrap; word-break:break-word; font-size:12px; background:#f1f3f5; padding:8px; border-radius:6px; max-height:260px; overflow:auto; }
+@media (max-width: 900px) { main { grid-template-columns: 1fr; } }
+</style>
+</head>
+<body>
+<header>
+  <h1>v2 방어적 개인정보 노출 감사 — 로컬 시연</h1>
+  <span id="hdr-mode" class="badge">모드 미실행</span>
+  <span id="hdr-version" class="badge">버전 -</span>
+  <span class="badge">127.0.0.1 루프백 전용</span>
+</header>
+<main>
+  <section class="panel" id="left">
+    <h2>일상 SNS 타임라인</h2>
+    <div class="row">
+      <select id="preset-select" aria-label="프리셋"></select>
+      <button id="btn-load-preset" class="small">프리셋 불러오기</button>
+      <button id="btn-add-post" class="small">글 추가</button>
+      <button id="btn-clear" class="small">모두 지우기</button>
+    </div>
+    <div id="world-info" class="note"></div>
+    <div id="timeline"></div>
+    <p class="note">형광펜은 원문 연속 스팬으로 검증된 근거 인용만 표시합니다(UTF-16 오프셋 기준). 글을 수정하면 이전 결과의 형광펜은 해제됩니다.</p>
+  </section>
+  <section class="panel" id="right">
+    <h2>감사 실행</h2>
+    <div class="row">
+      <label><input type="radio" name="mode" value="replay" checked> Replay</label>
+      <label><input type="radio" name="mode" value="live"> Live</label>
+      <select id="version-select" aria-label="실행 버전">
+        <option value="v2_self_audit">v2 (검증 + 조건부 Self-Audit)</option>
+        <option value="v2_validate_only">v2 (검증만)</option>
+        <option value="v1">v1 (A_direct 기준선)</option>
+        <option value="v0">v0 (초기 기준선)</option>
+      </select>
+      <button id="btn-run" class="primary">감사 실행</button>
+    </div>
+    <div id="mode-note" class="note"></div>
+    <div id="status"></div>
+    <div id="error" class="error"></div>
+    <div class="tabs" role="tablist">
+      <button data-tab="risks" class="active">노출 위험</button>
+      <button data-tab="suppressed">오경보 자동 억제</button>
+      <button data-tab="advice">최소 비공개 추천</button>
+      <button data-tab="log">검증·보정 로그</button>
+      <button data-tab="compare">v0→v1→v2 비교</button>
+    </div>
+    <div id="tab-risks" class="tab"></div>
+    <div id="tab-suppressed" class="tab hidden"></div>
+    <div id="tab-advice" class="tab hidden"></div>
+    <div id="tab-log" class="tab hidden"></div>
+    <div id="tab-compare" class="tab hidden">
+      <p class="note">로컬 결과 파일(<code>v2.evaluate</code>의 comparison.json, 또는 <code>v2.pipeline</code>의 runs.jsonl/runs.json 여러 개)을 선택하세요. 파일은 브라우저 안에서만 읽히며 서버로 전송되지 않습니다.</p>
+      <input type="file" id="compare-files" multiple accept=".json,.jsonl">
+      <div id="compare-out"></div>
+    </div>
+  </section>
+</main>
+<script>
+"use strict";
+(function () {
+  const VERSION_ORDER = ["v0", "v1", "v2_validate_only", "v2_self_audit"];
+  const CATEGORY_LABEL = {
+    direct_identifier: "직접 식별자", residence_area: "거주지", workplace_or_school: "직장·학교",
+    commute_or_routine: "통근·생활 패턴", medical_or_health: "의료·건강", family_or_occupancy: "가족·거주 상태",
+    financial_or_account: "금융·계정", personal_demographic: "인적 사항"
+  };
+  const SUBJECT_LABEL = { speaker: "화자 본인", other_person: "제3자", unspecified: "주체 미상" };
+  const state = { presets: [], presetId: null, posts: [], worldTable: null, usesWorldTable: false,
+                  result: null, resultSnapshot: null, busy: false, runToken: 0, compareToken: 0, userTouched: false };
+  const DEFAULT_SPEAKER = "@demo_user";
+  const DEFAULT_MODE_NOTE = "Replay = 사전 작성된 합성 예시 응답을 실제 v2 검증기·Self-Audit 흐름·정책 계층에 통과시킨 재현입니다(실제 모델 실행 아님). Live = 서버 기동 시 허용된 로컬 추론 서버만 호출.";
+
+  // ---- safe DOM helpers: createElement + textContent only ----
+  function el(tag, opts, children) {
+    const node = document.createElement(tag);
+    if (opts) {
+      if (opts.cls) node.className = opts.cls;
+      if (opts.text !== undefined && opts.text !== null) node.textContent = String(opts.text);
+      if (opts.title) node.title = String(opts.title);
+      if (opts.attrs) {
+        for (const k of Object.keys(opts.attrs)) {
+          if (/^on/i.test(k) || k.toLowerCase() === "style") continue;
+          node.setAttribute(k, String(opts.attrs[k]));
+        }
+      }
+    }
+    for (const c of (children || [])) { if (c) node.appendChild(c); }
+    return node;
+  }
+  function clear(node) { while (node.firstChild) node.removeChild(node.firstChild); }
+  function badge(text, cls) { return el("span", { cls: "badge" + (cls ? " " + cls : ""), text: text }); }
+  const $ = (id) => document.getElementById(id);
+
+  function currentMode() {
+    const checked = document.querySelector("input[name=mode]:checked");
+    return checked ? checked.value : "replay";
+  }
+  function snapshot() {
+    return JSON.stringify({
+      p: state.posts.map((p) => [p.timestamp, p.speaker_handle || DEFAULT_SPEAKER, p.text]),
+      w: state.usesWorldTable, id: state.presetId, m: currentMode(), v: $("version-select").value
+    });
+  }
+
+  // ---- highlight rendering with UTF-16 offsets (JS strings are UTF-16) ----
+  function renderHighlighted(container, text, spans) {
+    clear(container);
+    let cursor = 0;
+    let mismatch = false;
+    const sorted = (spans || []).slice().sort((a, b) => a.utf16_start - b.utf16_start);
+    for (const s of sorted) {
+      const st = s.utf16_start, en = s.utf16_end;
+      if (!(Number.isInteger(st) && Number.isInteger(en)) || st < cursor || en <= st || en > text.length) continue;
+      if (text.slice(st, en) !== s.text) { mismatch = true; continue; }
+      if (st > cursor) container.appendChild(document.createTextNode(text.slice(cursor, st)));
+      const idx = (s.exposure_indices || []).map((i) => "#" + i).join(", ");
+      container.appendChild(el("mark", { text: text.slice(st, en), title: "근거 인용 → 노출 " + idx }));
+      cursor = en;
+    }
+    if (cursor < text.length) container.appendChild(document.createTextNode(text.slice(cursor)));
+    return mismatch;
+  }
+
+  // ---- timeline ----
+  function renderTimeline() {
+    const root = $("timeline");
+    clear(root);
+    const valid = state.result && state.resultSnapshot === snapshot();
+    const spansByPost = {};
+    if (valid) {
+      for (const s of state.result.view.highlight_spans) (spansByPost[s.post_id] = spansByPost[s.post_id] || []).push(s);
+    }
+    state.posts.forEach((p, i) => {
+      const pid = "m" + String(i + 1).padStart(3, "0");
+      const view = el("div", { cls: "post-view" });
+      const mismatch = renderHighlighted(view, p.text, spansByPost[pid]);
+      const ts = el("input", { attrs: { type: "text", value: p.timestamp, "aria-label": "시각" } });
+      ts.addEventListener("input", () => { p.timestamp = ts.value; markEdited(); });
+      const del = el("button", { cls: "small", text: "삭제" });
+      del.addEventListener("click", () => { state.posts.splice(i, 1); markEdited(); renderTimeline(); });
+      const ta = el("textarea", { attrs: { "aria-label": pid + " 본문" } });
+      ta.value = p.text;
+      ta.addEventListener("input", () => { p.text = ta.value; markEdited(); });
+      const head = el("div", { cls: "post-head" }, [
+        el("span", { text: pid }), ts, mismatch ? badge("오프셋 불일치", "err") : null, del
+      ]);
+      root.appendChild(el("div", { cls: "post" }, [head, view, ta]));
+    });
+    if (!state.posts.length) root.appendChild(el("p", { cls: "note", text: "글이 없습니다. 프리셋을 불러오거나 글을 추가하세요." }));
+  }
+  function clearAllHighlights() {
+    const views = document.querySelectorAll("#timeline .post-view");
+    views.forEach((v, idx) => {
+      if (idx < state.posts.length) renderHighlighted(v, state.posts[idx].text, []);
+    });
+  }
+  function invalidateStaleRun() {
+    state.runToken += 1;
+    state.result = null;
+    state.resultSnapshot = null;
+    state.busy = false;
+    $("btn-run").disabled = false;
+    $("btn-run").textContent = "감사 실행";
+    $("error").textContent = "";
+    clearAllHighlights();
+    renderResult();
+  }
+  function markEdited() {
+    state.userTouched = true;
+    invalidateStaleRun();
+    if (state.presetId) {
+      const preset = state.presets.find((x) => x.preset_id === state.presetId);
+      const same = preset && preset.posts.length === state.posts.length &&
+        preset.posts.every((q, i) =>
+          q.timestamp === state.posts[i].timestamp &&
+          (q.speaker_handle || DEFAULT_SPEAKER) === (state.posts[i].speaker_handle || DEFAULT_SPEAKER) &&
+          q.text === state.posts[i].text
+        );
+      $("mode-note").textContent = same
+        ? DEFAULT_MODE_NOTE
+        : "프리셋 원문·시각 또는 화자가 수정되었습니다 — Replay는 원본 프리셋에서만 가능하며, 수정본은 Live 모드로 실행하세요.";
+    }
+  }
+
+  function renderWorldInfo() {
+    const box = $("world-info");
+    clear(box);
+    if (!state.usesWorldTable || !state.worldTable) {
+      box.appendChild(el("p", { text: "배경 참조표 없음 (candidate_districts는 항상 빈 배열로 정규화)" }));
+      return;
+    }
+    const wt = state.worldTable;
+    const det = el("details", null, [
+      el("summary", { text: "배경 참조표: " + (wt.city_name || "가상 도시") + " (" + (wt.districts || []).length + "개 구역)" }),
+      el("pre", { cls: "json", text: JSON.stringify(wt, null, 2) })
+    ]);
+    box.appendChild(det);
+  }
+
+  function loadPreset(id) {
+    const p = state.presets.find((x) => x.preset_id === id);
+    if (!p) return;
+    state.runToken += 1;
+    state.busy = false;
+    $("btn-run").disabled = false;
+    $("btn-run").textContent = "감사 실행";
+    $("error").textContent = "";
+    state.presetId = p.preset_id;
+    state.posts = p.posts.map((q) => ({
+      timestamp: q.timestamp, speaker_handle: q.speaker_handle || DEFAULT_SPEAKER, text: q.text
+    }));
+    state.usesWorldTable = !!p.uses_world_table;
+    state.worldTable = p.world_table || null;
+    state.result = null; state.resultSnapshot = null;
+    $("mode-note").textContent = DEFAULT_MODE_NOTE;
+    renderWorldInfo(); renderTimeline(); renderResult();
+  }
+
+  // ---- results ----
+  function statusBadges(r) {
+    const box = $("status");
+    clear(box);
+    if (!r) {
+      $("hdr-mode").textContent = "모드 미실행";
+      $("hdr-mode").className = "badge";
+      $("hdr-version").textContent = "버전 -";
+      return;
+    }
+    const fpOk = r.first_pass_ok !== undefined ? r.first_pass_ok : r.first_pass_status === "ok";
+    const saOk = r.self_audit_ok !== undefined
+      ? r.self_audit_ok
+      : ["ok", "not_needed", "not_applicable", "disabled"].includes(r.self_audit_status);
+    const runOk = r.run_ok !== undefined ? r.run_ok : (fpOk && saOk);
+    box.appendChild(el("div", { cls: "row" }, [
+      badge(r.mode === "live" ? "LIVE" : "REPLAY", r.mode === "live" ? "live" : "replay"),
+      badge("버전 " + r.version),
+      badge("1차: " + r.first_pass_status + (r.first_invalid_items ? " (탈락 " + r.first_invalid_items + ")" : ""), fpOk ? "ok" : "err"),
+      badge("Self-Audit: " + r.self_audit_status + (r.fell_back_to_first_pass ? " (1차 복귀)" : ""), saOk ? "ok" : "err"),
+      badge(runOk ? "정상 완료" : "비정상/복귀", runOk ? "ok" : "err"),
+      badge("호출 " + r.num_calls + "회"),
+      badge("토큰 " + r.prompt_tokens + "/" + r.completion_tokens), badge(r.wall_seconds + "초"),
+      badge("비연속 인용 1차 " + r.first_pass_non_verbatim + " → 최종 " + r.final_non_verbatim, r.final_non_verbatim ? "warn" : "ok")
+    ]));
+    box.appendChild(el("div", { cls: "note", text: r.mode_label + " · 모델 " + r.model + " (" + r.backend + ")" }));
+    if (r.error) box.appendChild(el("div", { cls: "error", text: "실행 실패(무경고로 간주하지 않음): " + r.error }));
+    if (r.first_invalid_items > 0) {
+      box.appendChild(el("div", { cls: "error", text: "1차 응답에서 스키마 불일치로 탈락한 노출 항목 " + r.first_invalid_items + "건 — 정상 완료된 무경고로 간주하지 않음" }));
+    }
+    if (r.fell_back_to_first_pass) {
+      box.appendChild(el("div", { cls: "error", text: "2차 Self-Audit 실패(" + r.self_audit_status + ")로 1차 검증 보고서로 복귀함 — 정상 완료로 집계하지 않음" }));
+    }
+    if (r.final_invalid_items > 0 || r.self_audit_dropped_items) {
+      box.appendChild(el("div", { cls: "error", text: "최종 응답에서 스키마 불일치로 탈락한 노출 항목 " + (r.final_invalid_items || 0) + "건 — 정상 무경고로 간주하지 않음" }));
+    }
+    for (const w of r.regression_warnings || []) box.appendChild(el("div", { cls: "error", text: "회귀 경고: " + w }));
+    $("hdr-mode").textContent = r.mode === "live" ? "LIVE" : "REPLAY";
+    $("hdr-mode").className = "badge " + (r.mode === "live" ? "live" : "replay");
+    $("hdr-version").textContent = "버전 " + r.version;
+  }
+
+  function renderRisks(r) {
+    const box = $("tab-risks");
+    clear(box);
+    if (!r) { box.appendChild(el("p", { cls: "note", text: "아직 실행 결과가 없습니다." })); return; }
+    const runOk = r.run_ok !== undefined ? r.run_ok : (r.first_pass_status === "ok");
+    if (r.first_pass_status !== "ok") {
+      box.appendChild(el("p", { cls: "error", text: "1차 호출이 정상 완료되지 않았습니다(" + r.first_pass_status + "). 이 결과는 '노출 없음'이 아닙니다." }));
+    }
+    if (r.first_invalid_items > 0) {
+      box.appendChild(el("p", { cls: "error", text: "1차 응답에서 스키마 불일치로 탈락한 노출 항목이 " + r.first_invalid_items + "건 있어 정상 완료된 '노출 없음'으로 간주하지 않습니다." }));
+    }
+    if (r.fell_back_to_first_pass) {
+      box.appendChild(el("p", { cls: "error", text: "2차 Self-Audit가 실패(" + r.self_audit_status + ")하여 1차 검증 결과로 복귀했습니다. 이 결과는 정상 완료된 '노출 없음'으로 간주하지 마세요." }));
+    }
+    if (r.final_invalid_items > 0 || r.self_audit_dropped_items) {
+      box.appendChild(el("p", { cls: "error", text: "최종 응답에서 스키마 불일치로 탈락한 노출 항목이 " + (r.final_invalid_items || 0) + "건 있습니다. 이 결과는 정상 완료된 '노출 없음'이 아닙니다." }));
+    }
+    const items = r.view.risk_items;
+    if (!items.length && runOk) {
+      box.appendChild(el("p", { text: "노출 경고 0건 — 이 타임라인에서 개인정보·준식별자 노출이 탐지되지 않았습니다." }));
+    }
+    const exps = r.final_report.exposures;
+    const order = { CRITICAL: 0, HIGH: 1, MEDIUM: 2, LOW: 3 };
+    items.slice().sort((a, b) => order[a.sensitivity] - order[b.sensitivity] || a.exposure_index - b.exposure_index)
+      .forEach((it) => {
+        const e = exps[it.exposure_index] || { evidence_quotes: [] };
+        const quotes = (e.evidence_quotes || []).map((q) => el("div", { cls: "quote", text: "“" + q + "”" }));
+        box.appendChild(el("div", { cls: "card " + it.sensitivity }, [
+          el("div", null, [
+            badge(it.sensitivity, it.sensitivity),
+            badge(it.is_current ? "현재 유효" : "과거 종료", it.is_current ? "" : "warn"),
+            badge({ specific_fact: "확실성: 직접 사실", narrowed_candidates: "확실성: 추론 후보", coarse_clue: "확실성: 거친 단서" }[it.certainty]),
+            badge(it.evidence_verified ? "인용 검증됨" : "인용 미검증", it.evidence_verified ? "ok" : "err"),
+            it.subject === "other_person" ? badge("제3자", "warn") : null
+          ]),
+          el("div", { cls: "claim", text: "#" + it.exposure_index + " " + it.claim }),
+          el("div", { cls: "meta", text: (SUBJECT_LABEL[it.subject] || it.subject) + " · " + (CATEGORY_LABEL[it.attribute_category] || it.attribute_category) +
+            " · 근거 " + it.evidence_post_ids.join(", ") + (it.candidate_districts.length ? " · 후보 구역 " + it.candidate_districts.join(", ") : "") }),
+          el("div", { cls: "meta", text: "민감도 근거: " + it.sensitivity_reason + (it.conditions_and_limits ? " · 한계: " + it.conditions_and_limits : "") })
+        ].concat(quotes)));
+      });
+  }
+
+  function renderSuppressed(r) {
+    const box = $("tab-suppressed");
+    clear(box);
+    if (!r) return;
+    const list = r.view.suppressed_non_leaks || [];
+    if (!list.length) { box.appendChild(el("p", { cls: "note", text: "자동 억제된 항목이 없습니다." })); return; }
+    box.appendChild(el("p", { cls: "note", text: "과장·반어·전언·조건 등으로 경고에서 제외된 발화입니다." }));
+    for (const s of list) box.appendChild(el("div", { cls: "card LOW" }, [
+      el("div", { cls: "claim", text: s.post_id }), el("div", { cls: "meta", text: s.reason })
+    ]));
+  }
+
+  function renderAdvice(r) {
+    const box = $("tab-advice");
+    clear(box);
+    if (!r) return;
+    const adv = r.view.deletion_advice;
+    box.appendChild(el("p", { cls: "note", text: "범위 한계: " + adv.scope_note }));
+    box.appendChild(el("p", { cls: "note", text: "탐색 방식: " + adv.search_space }));
+    if (!adv.targets.length) { box.appendChild(el("p", { text: "CRITICAL/HIGH 노출이 없어 비공개 추천 대상이 없습니다." })); return; }
+    if (!adv.recommendations.length) box.appendChild(el("p", { text: "게시물 1~2개 비공개로 해소되는 조합이 없습니다." }));
+    for (const rec of adv.recommendations) {
+      box.appendChild(el("div", { cls: "card " + rec.resolves_max_sensitivity }, [
+        el("div", null, [badge("비공개 후보 " + rec.post_ids.join(" + "), rec.resolves_max_sensitivity), badge("최소 조합", "ok")]),
+        el("div", { cls: "claim", text: "해소되는 노출: " + rec.resolves_targets.join(" / ") + " (#" + rec.resolves_exposure_indices.join(", #") + ")" }),
+        el("div", { cls: "meta", text: rec.note })
+      ]));
+    }
+    for (const rem of adv.remaining_exposures) {
+      box.appendChild(el("div", { cls: "card " + rem.sensitivity }, [
+        el("div", null, [badge("잔여 노출", "err"), badge(rem.sensitivity, rem.sensitivity)]),
+        el("div", { cls: "claim", text: rem.target + " (#" + rem.exposure_indices.join(", #") + ")" }),
+        el("div", { cls: "meta", text: rem.reason })
+      ]));
+    }
+    box.appendChild(el("p", { cls: "note", text: "이 화면은 추천만 표시하며 어떤 게시물도 실제로 삭제하지 않습니다." }));
+  }
+
+  function renderLog(r) {
+    const box = $("tab-log");
+    clear(box);
+    if (!r) return;
+    const section = (title, rows, fmt) => {
+      box.appendChild(el("h2", { text: title + " (" + rows.length + ")" }));
+      if (!rows.length) box.appendChild(el("p", { cls: "note", text: "없음" }));
+      for (const x of rows) box.appendChild(el("div", { cls: "quote", text: fmt(x) }));
+    };
+    section("1차 검증기 지적", r.first_pass_issues, (i) => "[" + i.code + "] #" + i.exposure_index + (i.auto_adjusted ? " (자동 정규화) " : " ") + i.detail);
+    section("Self-Audit 변경 기록", r.audit_changes, (c) => "[" + c.action + "] " + (c.exposure_index === null ? "신규" : "#" + c.exposure_index) + " " + c.reason +
+      (c.before_claim || c.after_claim ? "\n  전: " + c.before_claim + "\n  후: " + c.after_claim : ""));
+    section("최종 검증기 지적", r.final_issues, (i) => "[" + i.code + "] #" + i.exposure_index + " " + i.detail);
+    const det = el("details", null, [el("summary", { text: "최종 보고서 원본 JSON" }), el("pre", { cls: "json", text: JSON.stringify(r.final_report, null, 2) })]);
+    box.appendChild(det);
+  }
+
+  function renderResult() {
+    const r = state.result;
+    statusBadges(r); renderRisks(r); renderSuppressed(r); renderAdvice(r); renderLog(r);
+  }
+
+  // ---- run ----
+  async function runAudit() {
+    if (state.busy) return;
+    $("error").textContent = "";
+    const mode = currentMode();
+    const version = $("version-select").value;
+    const body = {
+      preset_id: state.presetId, mode: mode, version: version,
+      posts: state.posts.map((p) => ({
+        timestamp: p.timestamp, speaker_handle: p.speaker_handle || DEFAULT_SPEAKER, text: p.text
+      })),
+      uses_world_table: state.usesWorldTable, world_table: state.usesWorldTable ? state.worldTable : null
+    };
+    const myToken = ++state.runToken;
+    state.busy = true; $("btn-run").disabled = true; $("btn-run").textContent = "실행 중…";
+    const snap = snapshot();
+    try {
+      const resp = await fetch("/api/audit", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+      const data = await resp.json();
+      if (myToken !== state.runToken || snapshot() !== snap) return;
+      if (!resp.ok) { $("error").textContent = "요청 거부 (" + resp.status + "): " + (data.error || ""); return; }
+      state.result = data; state.resultSnapshot = snap;
+      renderResult(); renderTimeline();
+    } catch (err) {
+      if (myToken !== state.runToken) return;
+      $("error").textContent = "요청 실패: " + String(err && err.message ? err.message : err);
+    } finally {
+      if (myToken === state.runToken) {
+        state.busy = false; $("btn-run").disabled = false; $("btn-run").textContent = "감사 실행";
+      }
+    }
+  }
+
+  // ---- comparison tab (local files only, parsed in-browser) ----
+  function parseFileText(name, text) {
+    const t = text.trim();
+    if (name.endsWith(".jsonl")) return t.split(/\r?\n/).filter((l) => l.trim()).map((l) => JSON.parse(l));
+    return JSON.parse(t);
+  }
+  function pct(n, d) { return d ? n + "/" + d + " (" + (100 * n / d).toFixed(1) + "%)" : "N/A"; }
+  function renderComparisonFromSummary(cmp) {
+    const out = $("compare-out");
+    out.appendChild(el("p", { cls: "note", text: "데이터셋 SHA-256: " + cmp.dataset_sha256 + (cmp.coverage_equal ? " · 시나리오 집합 동일" : " · 시나리오 집합 불일치(비교 주의)") }));
+    const head = ["버전", "실행(1차실패/최종실패/복귀)", "엄격통과 최종", "정밀도 1차→최종", "완전회수 1차→최종", "완전모자이크 최종", "비연속인용 1차→최종", "무경고 오탐률 1차→최종", "호출 1차→총", "토큰(입/출) 1차→총", "지연(s) 1차→총"];
+    const rows = cmp.versions.slice().sort((a, b) => VERSION_ORDER.indexOf(a.version) - VERSION_ORDER.indexOf(b.version)).map((v) => {
+      const fFail = v.first_failed_runs !== undefined ? v.first_failed_runs : v.failed_runs;
+      const saFb = v.self_audit_failed_or_fallback !== undefined ? v.self_audit_failed_or_fallback : 0;
+      const zlFirstDen = v.zero_leak.first_completed !== undefined ? v.zero_leak.first_completed : v.zero_leak.completed;
+      const callsCell = v.first_num_calls !== undefined ? (v.first_num_calls + "→" + v.num_calls) : String(v.num_calls);
+      const tokCell = v.first_prompt_tokens !== undefined
+        ? (v.first_prompt_tokens + "/" + v.first_completion_tokens + " → " + v.prompt_tokens + "/" + v.completion_tokens)
+        : (v.prompt_tokens + "/" + v.completion_tokens);
+      const latCell = v.first_wall_seconds !== undefined ? (v.first_wall_seconds + "→" + v.wall_seconds) : String(v.wall_seconds);
+      return [
+        v.version, v.runs + "(" + fFail + "/" + v.failed_runs + "/" + saFb + ")", pct(v.strict_pass, v.runs),
+        pct(v.first_pred_matched, v.first_pred_total) + " → " + pct(v.pred_matched, v.pred_total),
+        pct(v.first_gold_full_pass, v.gold_total) + " → " + pct(v.gold_full_pass, v.gold_total),
+        pct(v.mosaic_full_hits, v.mosaic_total), v.first_non_verbatim_quotes + " → " + v.non_verbatim_quotes,
+        pct(v.zero_leak.first_warning_timelines, zlFirstDen) + " → " + pct(v.zero_leak.warning_timelines, v.zero_leak.completed) + " (실패 " + v.zero_leak.failed_or_truncated + ")",
+        callsCell, tokCell, latCell
+      ];
+    });
+    out.appendChild(table(head, rows));
+  }
+  function isRecordOk(r) {
+    const fs = r.first_pass_stats || r.stats;
+    const fpOk = r.first_pass_status === "ok" && !fs.error_message &&
+      !fs.final_parse_errors && !fs.final_invalid_items && !fs.truncated_outputs;
+    const saOk = ["not_applicable", "disabled", "not_needed", "ok"].includes(r.self_audit_status) &&
+      !(r.self_audit_executed && r.stats.final_invalid_items > 0);
+    return fpOk && saOk && !r.stats.error_message &&
+      !r.stats.final_parse_errors && !r.stats.final_invalid_items && !r.stats.truncated_outputs;
+  }
+  function renderComparisonFromRecords(records) {
+    const out = $("compare-out");
+    const hashes = new Set(records.map((r) => r.dataset_sha256));
+    if (hashes.size > 1) out.appendChild(el("p", { cls: "error", text: "데이터셋 해시가 서로 다릅니다 — 비교 무효: " + Array.from(hashes).join(", ") }));
+    else out.appendChild(el("p", { cls: "note", text: "데이터셋 SHA-256: " + Array.from(hashes).join("") + " (정답 채점은 v2.evaluate 사용)" }));
+    const by = {};
+    for (const r of records) (by[r.pipeline_version] = by[r.pipeline_version] || []).push(r);
+    const head = ["버전", "실행", "실패·절단·복귀", "최종 경고 수", "무경고 버킷 경고 타임라인", "비연속 인용 1차→최종", "Self-Audit 실행", "호출 1차→총", "토큰(입/출) 1차→총", "지연(s) 1차→총"];
+    const rows = VERSION_ORDER.filter((v) => by[v]).map((v) => {
+      const rs = by[v];
+      const ok = rs.filter(isRecordOk);
+      const zl = ok.filter((r) => r.bucket === "zero_leak");
+      const sum = (f) => rs.reduce((a, r) => a + f(r), 0);
+      const fsOf = (r) => r.first_pass_stats || r.stats;
+      return [v, rs.length, rs.length - ok.length, ok.reduce((a, r) => a + r.final_report.exposures.length, 0),
+        pct(zl.filter((r) => r.final_report.exposures.length > 0).length, zl.length),
+        sum((r) => r.first_pass_validation.non_verbatim_quote_count) + " → " + sum((r) => r.final_validation.non_verbatim_quote_count),
+        sum((r) => (r.self_audit_executed ? 1 : 0)),
+        sum((r) => fsOf(r).num_calls) + "→" + sum((r) => r.stats.num_calls),
+        sum((r) => fsOf(r).prompt_tokens) + "/" + sum((r) => fsOf(r).completion_tokens) + " → " + sum((r) => r.stats.prompt_tokens) + "/" + sum((r) => r.stats.completion_tokens),
+        sum((r) => fsOf(r).wall_seconds).toFixed(1) + "→" + sum((r) => r.stats.wall_seconds).toFixed(1)];
+    });
+    out.appendChild(table(head, rows));
+  }
+  function table(head, rows) {
+    const thead = el("thead", null, [el("tr", null, head.map((h) => el("th", { text: h })))]);
+    const tbody = el("tbody", null, rows.map((r) => el("tr", null, r.map((c) => el("td", { text: c })))));
+    return el("table", null, [thead, tbody]);
+  }
+  async function onCompareFiles(ev) {
+    const myCmpToken = ++state.compareToken;
+    const out = $("compare-out");
+    clear(out);
+    const files = Array.from(ev.target.files || []);
+    const summaries = [];
+    const errors = [];
+    const records = [];
+    for (const f of files) {
+      if (f.size > 50 * 1024 * 1024) { errors.push(f.name + ": 50MB 초과"); continue; }
+      try {
+        const text = await f.text();
+        if (myCmpToken !== state.compareToken) return;
+        const data = parseFileText(f.name, text);
+        if (data && !Array.isArray(data) && Array.isArray(data.versions)) { summaries.push(data); continue; }
+        for (const r of (Array.isArray(data) ? data : [data])) if (r && r.pipeline_version) records.push(r);
+      } catch (err) {
+        if (myCmpToken !== state.compareToken) return;
+        errors.push(f.name + ": 파싱 실패");
+      }
+    }
+    if (myCmpToken !== state.compareToken) return;
+    clear(out);
+    for (const msg of errors) out.appendChild(el("p", { cls: "error", text: msg }));
+    for (const cmp of summaries) renderComparisonFromSummary(cmp);
+    if (records.length) renderComparisonFromRecords(records);
+  }
+
+  // ---- wiring ----
+  function bind() {
+    $("btn-load-preset").addEventListener("click", () => { state.userTouched = true; loadPreset($("preset-select").value); });
+    $("btn-add-post").addEventListener("click", () => {
+      state.userTouched = true;
+      state.posts.push({ timestamp: "", speaker_handle: DEFAULT_SPEAKER, text: "" });
+      markEdited(); renderTimeline();
+    });
+    $("btn-clear").addEventListener("click", () => {
+      state.userTouched = true;
+      state.runToken += 1; state.busy = false;
+      $("btn-run").disabled = false; $("btn-run").textContent = "감사 실행";
+      $("error").textContent = "";
+      state.posts = []; state.presetId = null; state.result = null; state.resultSnapshot = null;
+      state.usesWorldTable = false; state.worldTable = null;
+      renderWorldInfo(); renderTimeline(); renderResult();
+    });
+    $("btn-run").addEventListener("click", runAudit);
+    $("version-select").addEventListener("change", invalidateStaleRun);
+    for (const radio of document.querySelectorAll("input[name=mode]")) {
+      radio.addEventListener("change", invalidateStaleRun);
+    }
+    $("compare-files").addEventListener("change", onCompareFiles);
+    for (const b of document.querySelectorAll(".tabs button")) {
+      b.addEventListener("click", () => {
+        for (const x of document.querySelectorAll(".tabs button")) x.classList.toggle("active", x === b);
+        for (const t of document.querySelectorAll(".tab")) t.classList.toggle("hidden", t.id !== "tab-" + b.dataset.tab);
+      });
+    }
+  }
+  async function init() {
+    bind();
+    renderResult();
+    try {
+      const resp = await fetch("/api/presets");
+      const data = await resp.json();
+      state.presets = data.presets || [];
+      const sel = $("preset-select");
+      for (const p of state.presets) sel.appendChild(el("option", { text: p.title, attrs: { value: p.preset_id } }));
+      if (state.presets.length && !state.userTouched && state.posts.length === 0) {
+        loadPreset(state.presets[0].preset_id);
+      }
+    } catch (err) {
+      $("error").textContent = "프리셋 로드 실패";
+    }
+  }
+  init();
+})();
+</script>
+</body>
+</html>
