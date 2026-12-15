@@ -17,8 +17,8 @@ v2/results/
 *.tar.gz
 *.log
 
-# Raw/private data & secrets
-data/
+# Raw/private data & secrets (root-level only; keep pilot/data and v2/data)
+/data/
 .env
 .env.*
 
